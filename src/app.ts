@@ -18,7 +18,7 @@ import {
 import { authRoutes } from "./modules/auth/routes.js";
 import { catalogRoutes } from "./modules/catalog/routes.js";
 import { moderationRoutes } from "./modules/moderation/routes.js";
-import { sellerRoutes } from "./modules/seller/routes.js";
+import { artistRoutes } from "./modules/artist/routes.js";
 
 export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   const app = Fastify({
@@ -126,7 +126,7 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   await app.register((scoped) => catalogRoutes(scoped, env, storage), {
     prefix: env.API_PREFIX,
   });
-  await app.register((scoped) => sellerRoutes(scoped), {
+  await app.register((scoped) => artistRoutes(scoped), {
     prefix: env.API_PREFIX,
   });
   await app.register((scoped) => moderationRoutes(scoped, env, storage), {

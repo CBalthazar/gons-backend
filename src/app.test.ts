@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { assertNotSelfDecision } from "./modules/seller/routes.js";
+import { assertNotSelfDecision } from "./modules/artist/routes.js";
 import { describe, expect, it, vi } from "vitest";
 import { parseTags } from "./modules/catalog/schemas.js";
 import { canAccessFile } from "./modules/catalog/service.js";
@@ -70,7 +70,7 @@ describe("file entitlement", () => {
   const model = { id: "m1", authorId: "author", priceCents: 500 };
   it("allows author and staff, denies unrelated buyer of paid model", async () => {
     vi.spyOn(prisma.purchase, "findUnique").mockResolvedValue(null);
-    expect(await canAccessFile(model, { userId: "author", roles: ["seller"] })).toBe(true);
+    expect(await canAccessFile(model, { userId: "author", roles: ["artist"] })).toBe(true);
     expect(await canAccessFile(model, { userId: "x", roles: ["moderator"] })).toBe(true);
     expect(await canAccessFile(model, { userId: "x", roles: ["buyer"] })).toBe(false);
   });
@@ -82,7 +82,7 @@ describe("file entitlement", () => {
   });
 });
 
-describe("seller request decisions", () => {
+describe("artist request decisions", () => {
   it("forbids deciding your own request, allows others", () => {
     expect(() => assertNotSelfDecision("u1", "u1")).toThrow(/own request/);
     expect(() => assertNotSelfDecision("u1", "u2")).not.toThrow();

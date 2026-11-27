@@ -11,7 +11,7 @@ const decisionSchema = z.object({
   reason: z.string().trim().max(1000).optional(),
 });
 
-/** Nobody decides their own seller request, whatever their role. */
+/** Nobody decides their own artist request, whatever their role. */
 export function assertNotSelfDecision(
   requesterId: string,
   deciderId: string,
@@ -40,21 +40,21 @@ const toDto = (r: {
   decidedAt: r.decidedAt?.toISOString(),
 });
 
-/** Becoming a seller: a user applies, a moderator/admin approves (grants the `seller` role). */
-export function sellerRoutes(app: FastifyInstance): void {
+/** Becoming an artist: a user applies, a moderator/admin approves (grants the `artist` role). */
+export function artistRoutes(app: FastifyInstance): void {
   app.post(
-    "/seller-requests",
+    "/artist-requests",
     { preHandler: requireAuth },
     async (req, reply) => {
       const { message } = requestSchema.parse(req.body ?? {});
       const userId = req.auth!.userId;
-      if (req.auth!.roles.includes("seller"))
-        throw conflict("You are already a seller");
-      const open = await prisma.sellerRequest.findFirst({
+      if (req.auth!.roles.includes("artist"))
+        throw conflict("You are already an artist");
+      const open = await prisma.artistRequest.findFirst({
         where: { userId, status: "pending" },
       });
       if (open) throw conflict("A request is already pending");
-      const created = await prisma.sellerRequest.create({
+      const created = await prisma.artistRequest.create({
         data: { userId, message: message ?? null },
       });
       return reply.code(201).send(toDto(created));
@@ -62,10 +62,10 @@ export function sellerRoutes(app: FastifyInstance): void {
   );
 
   app.get(
-    "/seller-requests/me",
+    "/artist-requests/me",
     { preHandler: requireAuth },
     async (req, reply) => {
-      const last = await prisma.sellerRequest.findFirst({
+      const last = await prisma.artistRequest.findFirst({
         where: { userId: req.auth!.userId },
         orderBy: { createdAt: "desc" },
       });
@@ -74,10 +74,10 @@ export function sellerRoutes(app: FastifyInstance): void {
   );
 
   app.get(
-    "/moderation/seller-requests",
+    "/moderation/artist-requests",
     { preHandler: [requireAuth, requireRole("moderator", "admin")] },
     async (_req, reply) => {
-      const rows = await prisma.sellerRequest.findMany({
+      const rows = await prisma.artistRequest.findMany({
         where: { status: "pending" },
         include: { user: { select: { username: true } } },
         orderBy: { createdAt: "asc" },
@@ -89,12 +89,12 @@ export function sellerRoutes(app: FastifyInstance): void {
 
   for (const decision of ["approve", "reject"] as const) {
     app.post(
-      `/moderation/seller-requests/:id/${decision}`,
+      `/moderation/artist-requests/:id/${decision}`,
       { preHandler: [requireAuth, requireRole("moderator", "admin")] },
       async (req, reply) => {
         const { id } = req.params as { id: string };
         const { reason } = decisionSchema.parse(req.body ?? {});
-        const r = await prisma.sellerRequest.findUnique({ where: { id } });
+        const r = await prisma.artistRequest.findUnique({ where: { id } });
         if (!r) throw notFound("Request not found");
         if (r.status !== "pending") throw conflict("Request already decided");
         assertNotSelfDecision(r.userId, req.auth!.userId);
@@ -104,14 +104,14 @@ export function sellerRoutes(app: FastifyInstance): void {
               where: { id: r.userId },
               select: { roles: true },
             });
-            if (!u.roles.includes("seller")) {
+            if (!u.roles.includes("artist")) {
               await tx.user.update({
                 where: { id: r.userId },
-                data: { roles: { set: [...u.roles, "seller"] } },
+                data: { roles: { set: [...u.roles, "artist"] } },
               });
             }
           }
-          return tx.sellerRequest.update({
+          return tx.artistRequest.update({
             where: { id },
             data: {
               status: decision === "approve" ? "approved" : "rejected",

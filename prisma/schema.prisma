@@ -4,11 +4,12 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 enum Role {
   buyer
-  seller
+  artist
   moderator
   admin
 }
@@ -38,8 +39,8 @@ model User {
   refreshTokens         RefreshToken[]
   moderationActions     ModerationAction[]
   purchases             Purchase[]
-  sellerRequests        SellerRequest[]    @relation("RequestUser")
-  decidedSellerRequests SellerRequest[]    @relation("RequestDecider")
+  artistRequests        ArtistRequest[]    @relation("RequestUser")
+  decidedArtistRequests ArtistRequest[]    @relation("RequestDecider")
 }
 
 model RefreshToken {
@@ -108,18 +109,18 @@ model Purchase {
   @@index([modelId])
 }
 
-enum SellerRequestStatus {
+enum ArtistRequestStatus {
   pending
   approved
   rejected
 }
 
-model SellerRequest {
+model ArtistRequest {
   id        String              @id @default(uuid())
   userId    String
   user      User                @relation("RequestUser", fields: [userId], references: [id], onDelete: Cascade)
   message   String?
-  status    SellerRequestStatus @default(pending)
+  status    ArtistRequestStatus @default(pending)
   deciderId String?
   decider   User?               @relation("RequestDecider", fields: [deciderId], references: [id], onDelete: SetNull)
   reason    String?

@@ -9,7 +9,7 @@ cp .env.example .env
 npm install
 npm run db:up            # postgres + redis + minio
 npx prisma migrate dev   # creates tables
-npm run prisma:seed      # buyer/seller/mod/admin@gons.test + Duck/Fox
+npm run prisma:seed      # buyer/artist/mod/admin@gons.test + Duck/Fox
 npm run dev              # :3000, docs at /docs
 ```
 
@@ -35,7 +35,7 @@ VITE_USE_MOCK_AUTH=false
 
 * `GET /models?search&tags=a,b&sort=trending|newest|price-asc|price-desc&page&pageSize -> Paginated<Model3D>` (published only).
 * `GET /models/:id`, `GET /models/:id/download (auth) -> {url}` short-lived signed URL.
-* `POST /models (seller|admin, multipart file=.glb + preview? + fields)` -> `pending`.
+* `POST /models (artist|admin, multipart file=.glb + preview? + fields)` -> `pending`.
 * `GET /moderation/queue`, `POST /moderation/:id/{approve,reject} (moderator|admin)`.
 
 `.glb` validated by magic + `MAX_MODEL_BYTES` (default 50MB). Local driver serves `/uploads/*`; S3 driver uses presigned URLs when `STORAGE_DRIVER=s3`.

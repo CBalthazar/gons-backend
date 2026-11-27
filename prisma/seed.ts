@@ -18,10 +18,10 @@ const USERS: {
     roles: ["buyer"],
   },
   {
-    email: "seller@gons.test",
-    username: "seller",
-    password: "Seller1234",
-    roles: ["buyer", "seller"],
+    email: "artist@gons.test",
+    username: "artist",
+    password: "Artist1234",
+    roles: ["buyer", "artist"],
   },
   {
     email: "mod@gons.test",
@@ -33,7 +33,7 @@ const USERS: {
     email: "admin@gons.test",
     username: "admin",
     password: "Admin1234",
-    roles: ["buyer", "seller", "moderator", "admin"],
+    roles: ["buyer", "artist", "moderator", "admin"],
   },
 ];
 
@@ -55,10 +55,10 @@ async function main(): Promise<void> {
       });
     }),
   );
-  const seller = await prisma.user.findUnique({
-    where: { email: "seller@gons.test" },
+  const artist = await prisma.user.findUnique({
+    where: { email: "artist@gons.test" },
   });
-  if (!seller) throw new Error("seed: seller missing");
+  if (!artist) throw new Error("seed: artist missing");
 
   // Copy Khronos CC0 fixtures from frontend for local-driver dev.
   const uploadDir = path.resolve(process.env.UPLOAD_DIR ?? "./uploads");
@@ -98,7 +98,7 @@ async function main(): Promise<void> {
           license: "personal",
           tags: ["animal", "low-poly", "free"],
           status: "published",
-          authorId: seller.id,
+          authorId: artist.id,
         },
         {
           id: "00000000-0000-4000-8000-000000000002",
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
           license: "commercial",
           tags: ["animal", "low-poly"],
           status: "published",
-          authorId: seller.id,
+          authorId: artist.id,
         },
       ],
     });

@@ -122,7 +122,7 @@ export function catalogRoutes(
 
   app.post(
     "/models",
-    { preHandler: [requireAuth, requireRole("seller", "admin")] },
+    { preHandler: [requireAuth, requireRole("artist", "admin")] },
     async (req, reply) => {
       const parts = req.parts();
       const fields: Record<string, string> = {};
