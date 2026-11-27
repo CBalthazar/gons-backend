@@ -218,6 +218,8 @@ model DownloadLog {
   purchaseId     String?
   purchase       Purchase?    @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
   fingerprint    String
+  /// "download" links are single-use; "view" links (3D viewer) are valid until they expire.
+  kind           String       @default("download")
   ip             String?
   createdAt      DateTime     @default(now())
   usedAt         DateTime?

@@ -17,7 +17,35 @@ export const uploadFieldsSchema = z.object({
   tags: z.string().max(500).optional(), // csv or JSON array
 });
 
+export const STAGES = [
+  "model", "detailing", "retopology", "uv_mapping", "unwrapping",
+  "texturing", "rigging", "animation", "lighting", "rendering", "other",
+] as const;
+
+export const contributionFieldsSchema = z.object({
+  stage: z.enum(STAGES),
+  title: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(5000).optional(),
+  priceCents: z.coerce.number().int().min(0).max(100_000_000).default(0),
+  parentIds: z.string().max(2000).optional(), // JSON array or csv of contribution ids
+});
+
 export type CatalogQuery = z.infer<typeof catalogQuerySchema>;
+
+/** Parses an id list sent as a JSON array or a comma separated string; ids are de-duplicated. */
+export function parseIdList(input?: string): string[] {
+  if (!input) return [];
+  const t = input.trim();
+  if (!t) return [];
+  let list: unknown[];
+  try {
+    const arr = JSON.parse(t);
+    list = Array.isArray(arr) ? arr : [t];
+  } catch {
+    list = t.split(",");
+  }
+  return [...new Set(list.map((s) => String(s).trim()).filter(Boolean))];
+}
 
 export function parseTags(input?: string): string[] {
   if (!input) return [];

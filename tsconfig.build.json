@@ -1,0 +1,13 @@
+{
+  // Production build: emits dist/server.js (what the Dockerfile copies and runs).
+  // The main tsconfig.json stays emit-free-friendly for `npm run lint` (tsc --noEmit).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "./src",
+    "outDir": "./dist",
+    "declaration": false,
+    "declarationMap": false
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/scripts/**"]
+}

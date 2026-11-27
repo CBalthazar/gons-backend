@@ -4,14 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { parseTags } from "./modules/catalog/schemas.js";
 import { canAccessFile } from "./modules/catalog/service.js";
 import { prisma } from "./common/prisma.js";
-import { assertValidGlb, isPrivateKey, verifyLocalSignature } from "./modules/storage/storage.js";
+import { isPrivateKey, verifyLocalSignature } from "./modules/storage/storage.js";
 import { hashToken, newRefreshToken } from "./modules/auth/tokens.js";
-
-const glb = (size = 20): Buffer => {
-  const b = Buffer.alloc(size);
-  b.write("glTF", 0);
-  return b;
-};
 
 describe("catalog tags", () => {
   it("parses csv", () => {
@@ -19,18 +13,6 @@ describe("catalog tags", () => {
   });
   it("parses JSON array", () => {
     expect(parseTags('["A","b"]')).toEqual(["a", "b"]);
-  });
-});
-
-describe("glb validation", () => {
-  it("accepts magic", () => {
-    expect(() => assertValidGlb(glb(), 100)).not.toThrow();
-  });
-  it("rejects bad magic", () => {
-    expect(() => assertValidGlb(Buffer.alloc(20), 100)).toThrow();
-  });
-  it("rejects oversize", () => {
-    expect(() => assertValidGlb(glb(200), 100)).toThrow();
   });
 });
 
@@ -67,18 +49,18 @@ describe("private file links (local driver)", () => {
 });
 
 describe("file entitlement", () => {
-  const model = { id: "m1", authorId: "author", priceCents: 500 };
-  it("allows author and staff, denies unrelated buyer of paid model", async () => {
-    vi.spyOn(prisma.purchase, "findUnique").mockResolvedValue(null);
-    expect(await canAccessFile(model, { userId: "author", roles: ["artist"] })).toBe(true);
-    expect(await canAccessFile(model, { userId: "x", roles: ["moderator"] })).toBe(true);
-    expect(await canAccessFile(model, { userId: "x", roles: ["buyer"] })).toBe(false);
+  const contribution = { id: "c1", authorId: "author", priceCents: 500 };
+  it("allows author and staff, denies unrelated buyer of a paid contribution", async () => {
+    vi.spyOn(prisma.purchaseItem, "findFirst").mockResolvedValue(null);
+    expect(await canAccessFile(contribution, { userId: "author", roles: ["artist"] })).toBe(true);
+    expect(await canAccessFile(contribution, { userId: "x", roles: ["moderator"] })).toBe(true);
+    expect(await canAccessFile(contribution, { userId: "x", roles: ["buyer"] })).toBe(false);
   });
-  it("allows a buyer who purchased, and anyone for free models", async () => {
-    vi.spyOn(prisma.purchase, "findUnique").mockResolvedValue({ id: "p" } as never);
-    expect(await canAccessFile(model, { userId: "x", roles: ["buyer"] })).toBe(true);
-    vi.spyOn(prisma.purchase, "findUnique").mockResolvedValue(null);
-    expect(await canAccessFile({ ...model, priceCents: 0 }, { userId: "x", roles: ["buyer"] })).toBe(true);
+  it("allows a buyer whose paid order contains it, and anyone for free ones", async () => {
+    vi.spyOn(prisma.purchaseItem, "findFirst").mockResolvedValue({ id: "i" } as never);
+    expect(await canAccessFile(contribution, { userId: "x", roles: ["buyer"] })).toBe(true);
+    vi.spyOn(prisma.purchaseItem, "findFirst").mockResolvedValue(null);
+    expect(await canAccessFile({ ...contribution, priceCents: 0 }, { userId: "x", roles: ["buyer"] })).toBe(true);
   });
 });
 

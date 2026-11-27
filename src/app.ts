@@ -19,6 +19,10 @@ import { authRoutes } from "./modules/auth/routes.js";
 import { catalogRoutes } from "./modules/catalog/routes.js";
 import { moderationRoutes } from "./modules/moderation/routes.js";
 import { artistRoutes } from "./modules/artist/routes.js";
+import { buildPaymentProvider } from "./modules/payments/provider.js";
+import { paymentRoutes, webhookRoutes } from "./modules/payments/routes.js";
+import { downloadRoutes } from "./modules/downloads/routes.js";
+import { FORMATS } from "./modules/storage/formats.js";
 
 export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   const app = Fastify({
@@ -95,17 +99,8 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
           return reply.code(404).send({ message: "Not found" });
         const ext = path.extname(file).toLowerCase();
 
-        let type;
-        switch (ext) {
-          case ".glb":
-            type = "model/gltf-binary";
-            break;
-          case ".png":
-            type = "image/png";
-            break;
-          default:
-            type = "application/octet-stream";
-        }
+        const type =
+          FORMATS[ext.slice(1)]?.mime ?? "application/octet-stream";
         reply.header("Content-Type", type).header("Content-Length", stat.size);
         reply.header("Access-Control-Allow-Origin", "*");
         return reply.send(createReadStream(file));
@@ -132,6 +127,20 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   await app.register((scoped) => moderationRoutes(scoped, env, storage), {
     prefix: env.API_PREFIX,
   });
+
+  const payments = buildPaymentProvider(env);
+  await app.register(
+    (scoped) => {
+      paymentRoutes(scoped, { env, provider: payments });
+      downloadRoutes(scoped, env, storage);
+    },
+    { prefix: env.API_PREFIX },
+  );
+  // Own scope: the webhook needs the raw request body for signature verification.
+  await app.register(
+    (scoped) => webhookRoutes(scoped, { env, provider: payments }),
+    { prefix: env.API_PREFIX },
+  );
 
   return app;
 }

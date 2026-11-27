@@ -30,6 +30,14 @@ services:
         sync: false
       - key: CORS_ORIGINS       # https://your-frontend.vercel.app
         sync: false
+      - key: PAYMENT_DRIVER     # must be "stripe" in production (mock is refused at boot)
+        value: stripe
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET  # signing secret of <PUBLIC_BASE_URL>/api/v1/webhooks/stripe
+        sync: false
+      - key: FRONTEND_URL       # https://your-frontend.vercel.app (checkout + onboarding return)
+        sync: false
       - key: PUBLIC_BASE_URL    # https://gons-api.onrender.com
         sync: false
 
