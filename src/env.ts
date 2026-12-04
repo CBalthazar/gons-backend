@@ -20,9 +20,38 @@ const envSchema = z.object({
   S3_BUCKET: z.string().default("gons-models"),
   S3_ACCESS_KEY: z.string().optional(),
   S3_SECRET_KEY: z.string().optional(),
-  S3_FORCE_PATH_STYLE: z.coerce.boolean().default(true),
+  // z.coerce.boolean() turns the string "false" into true, so parse the text explicitly.
+  S3_FORCE_PATH_STYLE: z
+    .enum(["true", "false", "1", "0"])
+    .default("true")
+    .transform((v) => v === "true" || v === "1"),
   ASSET_URL_TTL: z.coerce.number().int().positive().default(3600),
   SIGNED_URL_TTL: z.coerce.number().int().positive().default(60),
+
+  // Public URL of the frontend (checkout return URLs, Stripe onboarding return URLs).
+  FRONTEND_URL: z.string().default("http://localhost:5173"),
+
+  // Payments. `mock` completes orders instantly without charging anyone (dev/test only).
+  PAYMENT_DRIVER: z.enum(["mock", "stripe"]).default("mock"),
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // Platform fee charged to the buyer on top of the artists' prices.
+  PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(100).default(10),
+  // Floor of the fee on any paid order (covers the processor's fixed cost per charge).
+  PLATFORM_FEE_MIN_CENTS: z.coerce.number().int().min(0).default(30),
+
+  // Download protection.
+  DOWNLOAD_LINK_TTL: z.coerce.number().int().positive().default(60),
+  MAX_DOWNLOADS_PER_DAY: z.coerce.number().int().positive().default(10),
+}).superRefine((env, ctx) => {
+  if (env.PAYMENT_DRIVER === "stripe") {
+    for (const k of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"] as const) {
+      if (!env[k]) ctx.addIssue({ code: "custom", path: [k], message: `${k} is required when PAYMENT_DRIVER=stripe` });
+    }
+  }
+  if (env.NODE_ENV === "production" && env.PAYMENT_DRIVER === "mock") {
+    ctx.addIssue({ code: "custom", path: ["PAYMENT_DRIVER"], message: "The mock payment driver is not allowed in production" });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;

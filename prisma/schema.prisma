@@ -9,7 +9,7 @@ datasource db {
 
 enum Role {
   buyer
-  seller
+  artist
   moderator
   admin
 }
@@ -28,65 +28,224 @@ enum ModelStatus {
 }
 
 model User {
-  id           String         @id @default(uuid())
-  email        String         @unique
-  username     String         @unique
-  passwordHash String
-  avatarUrl    String?
-  roles        Role[]         @default([buyer])
-  createdAt    DateTime       @default(now())
-  models       Model[]        @relation("AuthorModels")
-  refreshTokens RefreshToken[]
-  moderationActions ModerationAction[]
+  id                    String             @id @default(uuid())
+  email                 String             @unique
+  username              String             @unique
+  passwordHash          String
+  avatarUrl             String?
+  roles                 Role[]             @default([buyer])
+  stripeAccountId       String?            @unique
+  stripePayoutsEnabled  Boolean            @default(false)
+  createdAt             DateTime           @default(now())
+  models                Model[]            @relation("AuthorModels")
+  refreshTokens         RefreshToken[]
+  moderationActions     ModerationAction[]
+  purchases             Purchase[]
+  contributions         Contribution[]
+  payoutItems           PurchaseItem[]
+  downloads             DownloadLog[]
+  artistRequests        ArtistRequest[]    @relation("RequestUser")
+  decidedArtistRequests ArtistRequest[]    @relation("RequestDecider")
 }
 
 model RefreshToken {
-  id        String   @id @default(uuid())
+  id        String    @id @default(uuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tokenHash String   @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
   family    String
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId])
   @@index([family])
 }
 
 model Model {
-  id            String       @id @default(uuid())
-  name          String
-  description   String?
-  previewKey    String?
-  fileKey       String
-  fileFormat    String       @default("glb")
-  fileSizeBytes Int?
-  priceCents    Int          @default(0)
-  currency      String       @default("EUR")
-  license       ModelLicense @default(personal)
-  tags          String[]     @default([])
-  status        ModelStatus  @default(published)
-  authorId      String
-  author        User         @relation("AuthorModels", fields: [authorId], references: [id], onDelete: Cascade)
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
-  downloadCount Int          @default(0)
+  id                String             @id @default(uuid())
+  name              String
+  description       String?
+  previewKey        String?
+  priceCents        Int                @default(0)
+  currency          String             @default("EUR")
+  license           ModelLicense       @default(personal)
+  tags              String[]           @default([])
+  status            ModelStatus        @default(published)
+  authorId          String
+  author            User               @relation("AuthorModels", fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  downloadCount     Int                @default(0)
   moderationActions ModerationAction[]
+  purchases         Purchase[]
+  contributions     Contribution[]
 
   @@index([status, createdAt])
   @@index([authorId])
 }
 
 model ModerationAction {
-  id          String      @id @default(uuid())
-  modelId     String
-  model       Model       @relation(fields: [modelId], references: [id], onDelete: Cascade)
-  moderatorId String
-  moderator   User        @relation(fields: [moderatorId], references: [id], onDelete: Cascade)
-  decision    String
-  reason      String?
-  createdAt   DateTime    @default(now())
+  id             String        @id @default(uuid())
+  modelId        String
+  model          Model         @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  moderatorId    String
+  moderator      User          @relation(fields: [moderatorId], references: [id], onDelete: Cascade)
+  contributionId String?
+  contribution   Contribution? @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+  decision       String
+  reason         String?
+  createdAt      DateTime      @default(now())
 
   @@index([modelId])
+}
+
+enum ContributionStage {
+  model
+  detailing
+  retopology
+  uv_mapping
+  unwrapping
+  texturing
+  rigging
+  animation
+  lighting
+  rendering
+  other
+}
+
+/// One artist's piece of work on a Model. Contributions form a DAG: a contribution is built
+/// on top of its parents; contributions sharing a parent are side-by-side alternatives.
+model Contribution {
+  id                String               @id @default(uuid())
+  modelId           String
+  model             Model                @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  authorId          String
+  author            User                 @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  stage             ContributionStage
+  title             String
+  description       String?
+  priceCents        Int                  @default(0)
+  fileKey           String
+  fileFormat        String
+  fileSizeBytes     Int?
+  previewKey        String?
+  status            ModelStatus          @default(pending)
+  createdAt         DateTime             @default(now())
+  parents           ContributionParent[] @relation("ChildEdges")
+  children          ContributionParent[] @relation("ParentEdges")
+  purchaseItems     PurchaseItem[]
+  downloads         DownloadLog[]
+  moderationActions ModerationAction[]
+
+  @@index([modelId, status])
+  @@index([authorId])
+}
+
+model ContributionParent {
+  childId  String
+  child    Contribution @relation("ChildEdges", fields: [childId], references: [id], onDelete: Cascade)
+  parentId String
+  parent   Contribution @relation("ParentEdges", fields: [parentId], references: [id], onDelete: Cascade)
+
+  @@id([childId, parentId])
+  @@index([parentId])
+}
+
+enum PurchaseStatus {
+  pending
+  paid
+  expired
+  refunded
+}
+
+enum PayoutStatus {
+  pending
+  transferred
+  failed
+}
+
+/// An order: the buyer's selection of contributions of one model. Amounts are snapshots.
+/// The buyer pays subtotalCents + platformFeeCents; artists receive their item prices.
+model Purchase {
+  id                    String         @id @default(uuid())
+  userId                String
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  modelId               String
+  model                 Model          @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  status                PurchaseStatus @default(pending)
+  subtotalCents         Int
+  platformFeeCents      Int            @default(0)
+  totalCents            Int
+  currency              String
+  stripeSessionId       String?        @unique
+  stripePaymentIntentId String?
+  createdAt             DateTime       @default(now())
+  paidAt                DateTime?
+  items                 PurchaseItem[]
+  downloads             DownloadLog[]
+
+  @@index([userId, modelId])
+  @@index([modelId])
+  @@index([status, createdAt])
+}
+
+model PurchaseItem {
+  id               String       @id @default(uuid())
+  purchaseId       String
+  purchase         Purchase     @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  contributionId   String
+  contribution     Contribution @relation(fields: [contributionId], references: [id], onDelete: Restrict)
+  artistId         String
+  artist           User         @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  priceCents       Int
+  payoutStatus     PayoutStatus @default(pending)
+  stripeTransferId String?
+  transferredAt    DateTime?
+
+  @@unique([purchaseId, contributionId])
+  @@index([contributionId])
+  @@index([artistId, payoutStatus])
+}
+
+/// Single-use download links (id is the token's jti) and the audit trail of file deliveries.
+model DownloadLog {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contributionId String
+  contribution   Contribution @relation(fields: [contributionId], references: [id], onDelete: Cascade)
+  purchaseId     String?
+  purchase       Purchase?    @relation(fields: [purchaseId], references: [id], onDelete: SetNull)
+  fingerprint    String
+  /// "download" links are single-use; "view" links (3D viewer) are valid until they expire.
+  kind           String       @default("download")
+  ip             String?
+  createdAt      DateTime     @default(now())
+  usedAt         DateTime?
+
+  @@index([userId, createdAt])
+  @@index([contributionId])
+}
+
+enum ArtistRequestStatus {
+  pending
+  approved
+  rejected
+}
+
+model ArtistRequest {
+  id        String              @id @default(uuid())
+  userId    String
+  user      User                @relation("RequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  message   String?
+  status    ArtistRequestStatus @default(pending)
+  deciderId String?
+  decider   User?               @relation("RequestDecider", fields: [deciderId], references: [id], onDelete: SetNull)
+  reason    String?
+  createdAt DateTime            @default(now())
+  decidedAt DateTime?
+
+  @@index([userId])
+  @@index([status, createdAt])
 }
