@@ -315,6 +315,44 @@ suite("collaborative asset flow (real database)", () => {
     expect(item.stripeTransferId).toMatch(/^mock_tr_/);
   });
 
+  it("a replayed or concurrent payment confirmation settles the order and pays artists once", async () => {
+    const { fulfilPurchase } = await import("./modules/payments/service.js");
+    const { loadEnv } = await import("./env.js");
+    const item = await prisma.purchaseItem.findFirstOrThrow({ where: { artistId: users.alice!.id } });
+    const before = await prisma.purchase.findUniqueOrThrow({ where: { id: item.purchaseId } });
+    // Rewind the payout as if the first webhook had crashed half-way.
+    await prisma.purchaseItem.update({
+      where: { id: item.id },
+      data: { payoutStatus: "pending", stripeTransferId: null, transferredAt: null },
+    });
+
+    const keys = new Map<string, string>(); // idempotency key -> transfer id, like Stripe
+    let calls = 0;
+    const provider = {
+      name: "stripe",
+      async transfer(input: { idempotencyKey: string }) {
+        calls++;
+        if (!keys.has(input.idempotencyKey)) keys.set(input.idempotencyKey, `tr_${keys.size + 1}`);
+        return { transferId: keys.get(input.idempotencyKey)! };
+      },
+    } as never;
+    const ctx = { env: loadEnv(), provider, log: app.log };
+
+    await Promise.all([
+      fulfilPurchase(ctx, item.purchaseId, "pi_1"),
+      fulfilPurchase(ctx, item.purchaseId, "pi_1"),
+    ]);
+    await fulfilPurchase(ctx, item.purchaseId, "pi_1");
+
+    expect(keys.size).toBe(1); // every attempt used the same idempotency key: Stripe would pay once
+    expect(calls).toBeGreaterThanOrEqual(1);
+    const after = await prisma.purchase.findUniqueOrThrow({ where: { id: item.purchaseId } });
+    expect(after.status).toBe("paid");
+    expect(after.paidAt).toEqual(before.paidAt); // not re-stamped by the replays
+    const paid = await prisma.purchaseItem.findUniqueOrThrow({ where: { id: item.id } });
+    expect(paid.payoutStatus).toBe("transferred");
+  });
+
   it("the stripe webhook is closed when the stripe driver is not in use", async () => {
     const res = await app.inject({
       method: "POST",
