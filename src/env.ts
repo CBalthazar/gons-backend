@@ -20,7 +20,11 @@ const envSchema = z.object({
   S3_BUCKET: z.string().default("gons-models"),
   S3_ACCESS_KEY: z.string().optional(),
   S3_SECRET_KEY: z.string().optional(),
-  S3_FORCE_PATH_STYLE: z.coerce.boolean().default(true),
+  // z.coerce.boolean() turns the string "false" into true, so parse the text explicitly.
+  S3_FORCE_PATH_STYLE: z
+    .enum(["true", "false", "1", "0"])
+    .default("true")
+    .transform((v) => v === "true" || v === "1"),
   ASSET_URL_TTL: z.coerce.number().int().positive().default(3600),
   SIGNED_URL_TTL: z.coerce.number().int().positive().default(60),
 
