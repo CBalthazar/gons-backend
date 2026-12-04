@@ -38,6 +38,21 @@ export function verifyLocalSignature(
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * Maps a request path to a canonical storage key and a file inside `root`, or null if it escapes.
+ * Leading slashes are stripped (an absolute key would make path.resolve ignore `root`) and the key is
+ * normalized, so the privacy check and the signature are evaluated on what is really read.
+ */
+export function resolveLocalKey(root: string, raw: string): { key: string; file: string } | null {
+  if (raw.includes("\0") || raw.includes("\\")) return null;
+  const key = path.posix.normalize(raw.replace(/^\/+/, ""));
+  if (key === "." || key === ".." || key.startsWith("../")) return null;
+  const base = path.resolve(root);
+  const file = path.resolve(base, key);
+  if (!file.startsWith(base + path.sep)) return null;
+  return { key, file };
+}
+
 /** Private objects (full model files) must never be served through public asset URLs. */
 export const isPrivateKey = (key: string): boolean => key.startsWith("models/");
 

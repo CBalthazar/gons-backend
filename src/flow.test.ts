@@ -353,6 +353,27 @@ suite("collaborative asset flow (real database)", () => {
     expect(paid.payoutStatus).toBe("transferred");
   });
 
+  it("local /uploads cannot read outside the upload dir or skip the signature of private files", async () => {
+    const { mkdirSync, writeFileSync } = await import("node:fs");
+    const outside = mkdtempSync(path.join(tmpdir(), "gons-outside-"));
+    writeFileSync(path.join(outside, "secret.txt"), "TOP-SECRET");
+    mkdirSync(path.join(uploadDir, "models"), { recursive: true });
+    writeFileSync(path.join(uploadDir, "models", "paid.glb"), glb());
+    try {
+      const get = (u: string) => app.inject({ method: "GET", url: u });
+      // absolute path outside the upload dir
+      expect((await get(`/uploads/${outside}/secret.txt`)).body).not.toContain("TOP-SECRET");
+      expect((await get(`/uploads//${outside}/secret.txt`)).body).not.toContain("TOP-SECRET");
+      // absolute path to a private file must not skip the signature check
+      expect((await get(`/uploads/${uploadDir}/models/paid.glb`)).statusCode).toBe(404);
+      expect((await get(`/uploads/previews/..%2fmodels/paid.glb`)).statusCode).not.toBe(200);
+      // the legitimate private URL still needs its signature
+      expect((await get(`/uploads/models/paid.glb`)).statusCode).toBe(403);
+    } finally {
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it("the stripe webhook is closed when the stripe driver is not in use", async () => {
     const res = await app.inject({
       method: "POST",

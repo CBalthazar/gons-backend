@@ -13,6 +13,7 @@ import { HttpError } from "./common/errors.js";
 import {
   buildStorage,
   isPrivateKey,
+  resolveLocalKey,
   verifyLocalSignature,
 } from "./modules/storage/storage.js";
 import { authRoutes } from "./modules/auth/routes.js";
@@ -83,16 +84,18 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
     app.get("/uploads/*", async (req, reply) => {
       const path = await import("node:path");
       const { createReadStream } = await import("node:fs");
-      const key = (req.params as { "*": string })["*"];
-      if (key.includes(".."))
-        return reply.code(400).send({ message: "Bad path" });
+      const resolved = resolveLocalKey(
+        env.UPLOAD_DIR,
+        (req.params as { "*": string })["*"],
+      );
+      if (!resolved) return reply.code(400).send({ message: "Bad path" });
+      const { key, file } = resolved;
       if (isPrivateKey(key)) {
         const { exp, sig } = req.query as { exp?: string; sig?: string };
         if (!verifyLocalSignature(env.JWT_SECRET, key, exp, sig)) {
           return reply.code(403).send({ message: "Invalid or expired link" });
         }
       }
-      const file = path.resolve(env.UPLOAD_DIR, key);
       try {
         const stat = await fs.stat(file);
         if (!stat.isFile())
